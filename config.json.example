@@ -1,0 +1,63 @@
+{
+    "revolico": {
+        "base_url": "https://www.revolico.com",
+        "login_url": "https://www.revolico.com/login",
+        "my_ads_url": "https://www.revolico.com/mis-anuncios",
+        "credentials": {
+            "email": "TU_EMAIL@ejemplo.com",
+            "password": "TU_PASSWORD"
+        },
+        "session_file": "storage/session.json"
+    },
+    "schedule": {
+        "interval_hours": 6,
+        "run_on_start": true,
+        "max_renewals_per_cycle": 50,
+        "jitter_minutes": 15
+    },
+    "humanization": {
+        "min_action_delay_ms": 1200,
+        "max_action_delay_ms": 4500,
+        "min_typing_delay_ms": 60,
+        "max_typing_delay_ms": 180,
+        "min_page_delay_ms": 2500,
+        "max_page_delay_ms": 6000
+    },
+    "browser": {
+        "headless": true,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "viewport": { "width": 1366, "height": 768 },
+        "locale": "es-ES",
+        "timezone": "America/Havana",
+        "proxy": {
+            "enabled": false,
+            "server": "http://127.0.0.1:8080",
+            "username": "",
+            "password": ""
+        }
+    },
+    "retries": { "max_attempts": 3, "backoff_seconds": 5 },
+    "logging": {
+        "level": "INFO",
+        "log_dir": "logs",
+        "screenshot_dir": "screenshots",
+        "report_dir": "reports",
+        "max_log_files": 30
+    },
+    "telegram": {
+        "enabled": false,
+        "bot_token": "",
+        "chat_id": "",
+        "notify_on_success": true,
+        "notify_on_error": true
+    },
+    "debug": false,
+    "accounts": [
+        {
+            "name": "principal",
+            "email": "cuenta1@ejemplo.com",
+            "password": "PASSWORD_1",
+            "session_file": "storage/session_principal.json"
+        }
+    ]
+}
