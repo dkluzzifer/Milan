@@ -1,0 +1,132 @@
+name: Build Android APK & AAB (TWA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/pwa-android-apk-aab-ga8en7
+
+env:
+  NODE_VERSION: "22"
+  JAVA_VERSION: "17"
+  BUBBLEWRAP_VERSION: "1.24.1"
+  BUILD_DIR: ${{ github.workspace }}/twa-build
+
+jobs:
+  build:
+    name: Build signed APK + AAB
+    runs-on: ubuntu-latest
+    steps:
+      # ── Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── Runtime setup ─────────────────────────────────────────────────────
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Java ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # ── Android SDK ────────────────────────────────────────────────────────
+      - name: Configure Android SDK build-tools
+        run: |
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT"    >> "$GITHUB_ENV"
+          # Ensure build-tools 34.x is installed (ubuntu-latest ships 33/34)
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
+            "build-tools;34.0.0" \
+            "platforms;android-34" \
+            --sdk_root="$ANDROID_SDK_ROOT" 2>/dev/null || true
+          echo "Available build-tools:"
+          ls "$ANDROID_SDK_ROOT/build-tools/" || true
+
+      # ── Bubblewrap CLI ─────────────────────────────────────────────────────
+      - name: Install Bubblewrap CLI v${{ env.BUBBLEWRAP_VERSION }}
+        run: npm install -g "@bubblewrap/cli@${{ env.BUBBLEWRAP_VERSION }}"
+
+      # ── Keystore ───────────────────────────────────────────────────────────
+      - name: Restore signing keystore
+        run: |
+          mkdir -p "$BUILD_DIR"
+          printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode \
+            > "$BUILD_DIR/android.keystore"
+          # Verify keystore is valid
+          keytool -list -keystore "$BUILD_DIR/android.keystore" \
+            -alias alberro \
+            -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
+            -noprompt 2>&1 | grep -E "Alias|SHA"
+
+      # ── TWA project generation ─────────────────────────────────────────────
+      - name: Generate TWA Android project
+        env:
+          KEYSTORE_PATH: ${{ env.BUILD_DIR }}/android.keystore
+        run: |
+          node "$GITHUB_WORKSPACE/android-build/setup-twa.js" "$BUILD_DIR"
+
+      # ── Bubblewrap build (APK + AAB) ──────────────────────────────────────
+      - name: Build APK and AAB
+        working-directory: ${{ env.BUILD_DIR }}
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+        run: |
+          bubblewrap build --skipPwaValidation
+
+      # ── Locate and rename artifacts ────────────────────────────────────────
+      - name: Copy artifacts to workspace root
+        run: |
+          APK=$(find "$BUILD_DIR" -name "app-release-signed.apk" -o \
+                     -name "app.apk" -o -name "*-signed.apk" 2>/dev/null | head -1)
+          AAB=$(find "$BUILD_DIR" -name "*.aab" 2>/dev/null | head -1)
+
+          if [ -z "$APK" ]; then
+            echo "WARNING: APK not found, listing build output:"
+            find "$BUILD_DIR" -name "*.apk" -o -name "*.aab" 2>/dev/null
+            exit 1
+          fi
+
+          cp "$APK" "$GITHUB_WORKSPACE/al-berro.apk"
+          echo "APK_PATH=$GITHUB_WORKSPACE/al-berro.apk" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$(du -sh $GITHUB_WORKSPACE/al-berro.apk | cut -f1)" >> "$GITHUB_ENV"
+
+          if [ -n "$AAB" ]; then
+            cp "$AAB" "$GITHUB_WORKSPACE/al-berro.aab"
+            echo "AAB_PATH=$GITHUB_WORKSPACE/al-berro.aab" >> "$GITHUB_ENV"
+            echo "AAB_SIZE=$(du -sh $GITHUB_WORKSPACE/al-berro.aab | cut -f1)" >> "$GITHUB_ENV"
+          fi
+
+      # ── Upload artifacts ───────────────────────────────────────────────────
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-berro-apk
+          path: al-berro.apk
+          retention-days: 30
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-berro-aab
+          path: al-berro.aab
+          retention-days: 30
+
+      # ── Build summary ──────────────────────────────────────────────────────
+      - name: Build summary
+        run: |
+          echo "## Build Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Archivo       | Tamaño |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---------------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| al-berro.apk  | $APK_SIZE |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| al-berro.aab  | $AAB_SIZE |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Package:** \`lat.tiendaya.alberro\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "**SHA-256:**  \`9F:7F:66:AE:2C:D4:5E:65:8D:C2:EA:91:B5:4C:48:9B:46:47:84:43:15:83:48:A0:DF:D8:D7:D6:9B:1D:C7:9B\`" >> "$GITHUB_STEP_SUMMARY"

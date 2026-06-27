@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "lat.tiendaya.alberro",
+      "sha256_cert_fingerprints": [
+        "9F:7F:66:AE:2C:D4:5E:65:8D:C2:EA:91:B5:4C:48:9B:46:47:84:43:15:83:48:A0:DF:D8:D7:D6:9B:1D:C7:9B"
+      ]
+    }
+  }
+]
